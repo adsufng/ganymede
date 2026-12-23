@@ -123,6 +123,8 @@ If your storage does not support `chown`, such as an NFS or SMB mount (e.g. True
 
 A configuration file is generate on initial start of Ganymede. By default the configuration is at `/data/config/config.json`. See the [config.go](https://github.com/Zibbp/ganymede/blob/main/internal/config/config.go) file for a full list of configuration settings. Most of the settings can be configured in the Web UI by navigating to Admin > Settings.
 
+In **Chat Render Arguments**, quote the FFmpeg options as a single value. For example, on a worker with Intel Quick Sync support, append `--output-args='-c:v h264_qsv -pix_fmt nv12 "{save_path}"'`. TwitchDownloaderCLI replaces `{save_path}` with the output path, so keep the inner double quotes for paths containing spaces.
+
 ### Environment Variables
 
 The `.env.example` file documents the Compose settings and common environment variables. Below is a list of environment variables and their descriptions. See the [env.go](https://github.com/Zibbp/ganymede/blob/main/internal/config/env.go) file for a full list of all environment variables and their default values.

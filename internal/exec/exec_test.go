@@ -807,6 +807,40 @@ func processGroupHasLiveProcesses(pgid int) bool {
 	return false
 }
 
+func TestParseChatRenderArgs(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name string
+		in   string
+		want string
+	}{
+		{
+			name: "single quoted equals form",
+			in:   `--output-args='-c:v h264_qsv -metadata comment="chat --ffz=false test" "{save_path}"'`,
+			want: `--output-args=-c:v h264_qsv -metadata comment="chat --ffz=false test" "{save_path}"`,
+		},
+		{
+			name: "double quoted space form",
+			in:   `--output-args "-c:v h264_vaapi -qp 24 \"{save_path}\""`,
+			want: `--output-args=-c:v h264_vaapi -qp 24 "{save_path}"`,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			args := parseChatRenderArgs(`--framerate 30 ` + tt.in + ` --temp-path "/tmp/chat cache"`)
+			want := []string{"--framerate", "30", tt.want, "--temp-path", "/tmp/chat cache"}
+			if !slices.Equal(args, want) {
+				t.Errorf("parseChatRenderArgs() = %q, want %q", args, want)
+			}
+			shared := extractSharedChatArgs(args)
+			if want := []string{"--temp-path", "/tmp/chat cache"}; !slices.Equal(shared, want) {
+				t.Errorf("extractSharedChatArgs() = %q, want %q", shared, want)
+			}
+		})
+	}
+}
+
 func Test_extractSharedChatArgs(t *testing.T) {
 	tests := []struct {
 		name string

@@ -13,11 +13,13 @@ import (
 	osExec "os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
 	"time"
 
+	"github.com/kballard/go-shellquote"
 	"github.com/rs/zerolog/log"
 	"github.com/zibbp/ganymede/ent"
 	"github.com/zibbp/ganymede/internal/config"
@@ -1100,8 +1102,8 @@ func DownloadTwitchChat(ctx context.Context, video ent.Vod) (err error) {
 	// Forward shared chat flags from the chat render config so the user's
 	// --bttv/--ffz/--stv/--temp-path preferences also apply to chatdownload,
 	// which fetches emotes for embedding when --embed-images is set.
-	configRenderArgs := config.Get().Parameters.ChatRender
-	cmdArgs = append(cmdArgs, extractSharedChatArgs(strings.Fields(configRenderArgs))...)
+	configRenderArgs := parseChatRenderArgs(config.Get().Parameters.ChatRender)
+	cmdArgs = append(cmdArgs, extractSharedChatArgs(configRenderArgs)...)
 
 	cmdArgs = append(cmdArgs, "-o", video.TmpChatDownloadPath)
 
@@ -1154,14 +1156,8 @@ func RenderTwitchChat(ctx context.Context, video ent.Vod) (err error) {
 	defer func() { taskLog.finish(err) }()
 	log.Debug().Str("video_id", video.ID.String()).Msgf("logging TwitchDownloaderCLI output to %s", taskLog.path)
 
-	var cmdArgs []string
-
-	configRenderArgs := config.Get().Parameters.ChatRender
-	configRenderArgsArr := strings.Fields(configRenderArgs)
-
-	cmdArgs = append(cmdArgs, "chatrender", "-i", video.TmpChatDownloadPath, "--collision", "overwrite")
-
-	cmdArgs = append(cmdArgs, configRenderArgsArr...)
+	cmdArgs := []string{"chatrender", "-i", video.TmpChatDownloadPath, "--collision", "overwrite"}
+	cmdArgs = append(cmdArgs, parseChatRenderArgs(config.Get().Parameters.ChatRender)...)
 	cmdArgs = append(cmdArgs, "-o", video.TmpChatRenderPath)
 
 	log.Debug().Str("video_id", video.ID.String()).Str("cmd", strings.Join(cmdArgs, " ")).Msgf("running TwitchDownloaderCLI")
@@ -1209,6 +1205,22 @@ func RenderTwitchChat(ctx context.Context, video ent.Vod) (err error) {
 	}
 
 	return nil
+}
+
+func parseChatRenderArgs(raw string) []string {
+	args, err := shellquote.Split(raw)
+	if err != nil {
+		// Preserve legacy unquoted values containing apostrophes, e.g. --ban-words don't.
+		return strings.Fields(raw)
+	}
+
+	// TwitchDownloaderCLI treats a separate value starting with -c:v as another option.
+	i := slices.Index(args, "--output-args")
+	if i >= 0 && i+1 < len(args) && !strings.HasPrefix(args[i+1], "--") {
+		args[i] += "=" + args[i+1]
+		args = slices.Delete(args, i+1, i+2)
+	}
+	return args
 }
 
 // extractSharedChatArgs returns the subset of args from a chatrender arg list
@@ -1283,8 +1295,8 @@ func UpdateTwitchChat(ctx context.Context, video ent.Vod) (err error) {
 	// --bttv/--ffz/--stv/--temp-path preferences also apply to chatupdate,
 	// which fetches emotes for embedding and can otherwise hang on a
 	// third-party timeout.
-	configRenderArgs := config.Get().Parameters.ChatRender
-	cmdArgs = append(cmdArgs, extractSharedChatArgs(strings.Fields(configRenderArgs))...)
+	configRenderArgs := parseChatRenderArgs(config.Get().Parameters.ChatRender)
+	cmdArgs = append(cmdArgs, extractSharedChatArgs(configRenderArgs)...)
 
 	cmdArgs = append(cmdArgs, "-o", video.TmpChatDownloadPath)
 
